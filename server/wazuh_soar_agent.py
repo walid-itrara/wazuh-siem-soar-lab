@@ -3,7 +3,7 @@ import time
 import json
 import subprocess
 import urllib.parse
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,6 +14,7 @@ REPORT_FILE = Path("/reports/soc_incident_report.txt")
 NFT_EXPORT = Path("/reports/firewall_blocklist.nft")
 
 BRUTE_FORCE_THRESHOLD = 5
+BRUTE_FORCE_WINDOW_SECONDS = 60
 
 SSH_FAIL_REGEX = re.compile(
     r"Failed password for (?:invalid user )?(?P<user>.+?) from (?P<ip>\d+\.\d+\.\d+\.\d+) port \d+ ssh2$"
@@ -23,7 +24,7 @@ WEB_REGEX = re.compile(
 )
 PATH_TRAVERSAL_REGEX = re.compile(r"(\.\./|\.\.\\|/etc/passwd|/etc/shadow)")
 
-failed_ssh = defaultdict(list)
+failed_ssh = defaultdict(deque)
 blocked_ips = set()
 alerts = []
 
@@ -107,11 +108,17 @@ def monitor():
                 m = SSH_FAIL_REGEX.search(line_a.rstrip("\r\n"))
                 if m:
                     ip, user = m.group("ip"), escape_control_chars(m.group("user"))
-                    failed_ssh[ip].append(user)
-                    cnt = len(failed_ssh[ip])
-                    print(f"[SSH AUTH] Failed login #{cnt}/{BRUTE_FORCE_THRESHOLD} from {ip} (user: {user})", flush=True)
-                    if cnt == BRUTE_FORCE_THRESHOLD:
-                        record_alert("100001", 10, f"SSH Brute-Force threshold reached ({cnt} attempts)", "T1110.001", ip, line_a.strip(), block_now=True)
+                    now = time.time()
+                    attempts = failed_ssh[ip]
+                    cutoff = now - BRUTE_FORCE_WINDOW_SECONDS
+                    while attempts and attempts[0] < cutoff:
+                        attempts.popleft()
+                    attempts.append(now)
+                    cnt = len(attempts)
+                    print(f"[SSH AUTH] Failed login #{cnt}/{BRUTE_FORCE_THRESHOLD} in {BRUTE_FORCE_WINDOW_SECONDS}s from {ip} (user: {user})", flush=True)
+                    if cnt >= BRUTE_FORCE_THRESHOLD and ip not in blocked_ips:
+                        record_alert("100001", 10, f"SSH Brute-Force threshold reached ({cnt} attempts in {BRUTE_FORCE_WINDOW_SECONDS}s)", "T1110.001", ip, escape_control_chars(line_a.strip()), block_now=True)
+                        attempts.clear()
 
             line_w = fw.readline()
             if line_w:
