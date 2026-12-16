@@ -2,6 +2,7 @@ import re
 import time
 import json
 import subprocess
+import urllib.parse
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,23 @@ WEB_REGEX = re.compile(
 failed_ssh = defaultdict(list)
 blocked_ips = set()
 alerts = []
+
+
+def escape_control_chars(text: str) -> str:
+    """Escape ASCII control characters before logging or writing reports."""
+    escaped = []
+    for ch in text:
+        if ch == "\n":
+            escaped.append("\\n")
+        elif ch == "\r":
+            escaped.append("\\r")
+        elif ch == "\t":
+            escaped.append("\\t")
+        elif ord(ch) < 32 or ord(ch) == 127:
+            escaped.append(f"\\x{ord(ch):02x}")
+        else:
+            escaped.append(ch)
+    return "".join(escaped)
 
 def block_ip_in_kernel(ip: str):
     if ip not in blocked_ips:
@@ -98,10 +116,13 @@ def monitor():
             if line_w:
                 m = WEB_REGEX.search(line_w)
                 if m:
-                    ip, url = m.group("ip"), m.group("url")
-                    print(f"[HTTP LOG] {ip} requested {url}", flush=True)
-                    if re.search(r"(?i)(union.*select|select.*from|'\s*or\s*1=1|--)", url):
-                        record_alert("100002", 12, f"SQL Injection signature detected on {url}", "T1190", ip, line_w.strip(), block_now=False)
+                    ip = m.group("ip")
+                    decoded_url = urllib.parse.unquote(m.group("url"))
+                    safe_url = escape_control_chars(decoded_url)
+                    safe_log = escape_control_chars(line_w.strip())
+                    print(f"[HTTP LOG] {ip} requested {safe_url}", flush=True)
+                    if re.search(r"(?i)(union.*select|select.*from|'\s*or\s*1=1|--)", decoded_url):
+                        record_alert("100002", 12, f"SQL Injection signature detected on {safe_url}", "T1190", ip, safe_log, block_now=False)
 
             if not line_a and not line_w:
                 time.sleep(0.1)
