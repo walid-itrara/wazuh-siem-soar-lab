@@ -21,6 +21,7 @@ SSH_FAIL_REGEX = re.compile(
 WEB_REGEX = re.compile(
     r'^(?P<ip>\d+\.\d+\.\d+\.\d+)\s+\S+\s+\S+\s+\[(?P<time>[^\]]+)\]\s+"(?P<method>[A-Z]+)\s+(?P<url>\S+)\s+HTTP/[0-9.]+"\s+(?P<status>\d+)'
 )
+PATH_TRAVERSAL_REGEX = re.compile(r"(\.\./|\.\.\\|/etc/passwd|/etc/shadow)")
 
 failed_ssh = defaultdict(list)
 blocked_ips = set()
@@ -123,6 +124,8 @@ def monitor():
                     print(f"[HTTP LOG] {ip} requested {safe_url}", flush=True)
                     if re.search(r"(?i)(union.*select|select.*from|'\s*or\s*1=1|--)", decoded_url):
                         record_alert("100002", 12, f"SQL Injection signature detected on {safe_url}", "T1190", ip, safe_log, block_now=False)
+                    if PATH_TRAVERSAL_REGEX.search(decoded_url):
+                        record_alert("100003", 12, f"Path Traversal / LFI signature detected on {safe_url}", "T1083", ip, safe_log, block_now=True)
 
             if not line_a and not line_w:
                 time.sleep(0.1)
