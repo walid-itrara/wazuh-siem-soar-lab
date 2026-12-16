@@ -35,10 +35,12 @@ A reproducible 2-node **Docker Compose Cyber Range** (`172.28.10.0/24`) demonstr
 
 ---
 
-## Quick Start (Reproduce in 1 Command)
+## Quick Start
 
     git clone https://github.com/walid-itrara/wazuh-siem-soar-lab.git
     cd wazuh-siem-soar-lab
+    cp .env.example .env
+    # Edit .env and set a strong ROOT_PASSWORD
     docker compose up --build
 
 ---

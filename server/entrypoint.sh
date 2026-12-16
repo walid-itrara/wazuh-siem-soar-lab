@@ -3,7 +3,11 @@ touch /var/log/auth.log /var/log/nginx/access.log
 chmod 666 /var/log/auth.log /var/log/nginx/access.log
 
 # D?finir un mot de passe root complexe pour que sshd active bien la v?rification PAM/password
-echo "root:Str0ngProdP@ssw0rd2026!" | chpasswd
+if [ -z "${ROOT_PASSWORD:-}" ]; then
+    echo "[!] ERROR: ROOT_PASSWORD environment variable is required and must not be empty." >&2
+    exit 1
+fi
+printf 'root:%s\n' "$ROOT_PASSWORD" | chpasswd
 
 nft flush ruleset
 nft add table inet wazuh_active_response

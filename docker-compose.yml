@@ -5,6 +5,8 @@
     hostname: prod-server
     cap_add:
       - NET_ADMIN
+    environment:
+      - ROOT_PASSWORD=${ROOT_PASSWORD:?ROOT_PASSWORD must be set in .env}
     volumes:
       - ./reports:/reports
     networks:
