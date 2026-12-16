@@ -16,7 +16,7 @@ NFT_EXPORT = Path("/reports/firewall_blocklist.nft")
 BRUTE_FORCE_THRESHOLD = 5
 
 SSH_FAIL_REGEX = re.compile(
-    r"Failed password for (?:invalid user )?(?P<user>\S+) from (?P<ip>\d+\.\d+\.\d+\.\d+)"
+    r"Failed password for (?:invalid user )?(?P<user>.+?) from (?P<ip>\d+\.\d+\.\d+\.\d+) port \d+ ssh2$"
 )
 WEB_REGEX = re.compile(
     r'^(?P<ip>\d+\.\d+\.\d+\.\d+)\s+\S+\s+\S+\s+\[(?P<time>[^\]]+)\]\s+"(?P<method>[A-Z]+)\s+(?P<url>\S+)\s+HTTP/[0-9.]+"\s+(?P<status>\d+)'
@@ -104,9 +104,9 @@ def monitor():
         while True:
             line_a = fa.readline()
             if line_a:
-                m = SSH_FAIL_REGEX.search(line_a)
+                m = SSH_FAIL_REGEX.search(line_a.rstrip("\r\n"))
                 if m:
-                    ip, user = m.group("ip"), m.group("user")
+                    ip, user = m.group("ip"), escape_control_chars(m.group("user"))
                     failed_ssh[ip].append(user)
                     cnt = len(failed_ssh[ip])
                     print(f"[SSH AUTH] Failed login #{cnt}/{BRUTE_FORCE_THRESHOLD} from {ip} (user: {user})", flush=True)
